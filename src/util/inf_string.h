@@ -81,6 +81,10 @@ class InfiniteStringStream {
 };
 } // namespace infinite_strings
 
+
+
+
+
 /** The cvc5 infinite string class
  *
  * This data structure is the domain of values for the infinite string type.
@@ -107,6 +111,7 @@ class InfiniteString
       : d_prefix(prefix), d_suffix(suffix)
   {
     Assert(!suffix.empty());
+    buildSuffixSuffixesVec(suffix);
   }
   // explicit InfiniteString(const std::string& prefix, bool useEscSequencesP = false,
   //    const std::string& suffix, bool useEscSequencesS = false)
@@ -118,6 +123,7 @@ class InfiniteString
 			: d_prefix(String()), d_suffix(suffix)
 	{
     Assert(!suffix.empty());
+    buildSuffixSuffixesVec(suffix);
 	}
   
   /** Return the prefix of this infinite string */
@@ -127,12 +133,12 @@ class InfiniteString
   /** Return the concat of new_prefix with this infinite string (new_prefix + this) */
   InfiniteString concat(const String& new_prefix) const;
 
-  bool operator==(const InfiniteString& y) const { return cmp(y) == 0; }
-  bool operator!=(const InfiniteString& y) const { return cmp(y) != 0; }
-  bool operator<(const InfiniteString& y) const { return cmp(y) < 0; }
-  bool operator>(const InfiniteString& y) const { return cmp(y) > 0; }
-  bool operator<=(const InfiniteString& y) const { return cmp(y) <= 0; }
-  bool operator>=(const InfiniteString& y) const { return cmp(y) >= 0; }
+  bool operator==(const InfiniteString& y) const { return cmp(y).first == 0; }
+  bool operator!=(const InfiniteString& y) const { return cmp(y).first != 0; }
+  bool operator<(const InfiniteString& y) const { return cmp(y).first < 0; }
+  bool operator>(const InfiniteString& y) const { return cmp(y).first > 0; }
+  bool operator<=(const InfiniteString& y) const { return cmp(y).first <= 0; }
+  bool operator>=(const InfiniteString& y) const { return cmp(y).first >= 0; }
 
   /**
    * Returns true if this infinite string is equal to y for their first n characters.
@@ -152,6 +158,14 @@ class InfiniteString
    */
   std::size_t find(const String& y, const std::size_t start = 0) const;
   std::size_t find(const InfiniteString& y, const std::size_t start = 0) const;
+
+  /**
+   * Return all position y occurs in this infinite string
+   * (or equal to it starting from this position, in the infinite case), 
+   * or empty vector otherwise.
+   */
+  std::vector<std::size_t> findAll(const String& y, const std::size_t start = 0) const;
+  std::vector<std::size_t> findAll(const InfiniteString& y, const std::size_t start = 0) const;
 
   /** Returns true if y is a prefix of this */
   bool hasPrefix(const String& y) const;
@@ -223,24 +237,42 @@ class InfiniteString
    * Returns a negative number if *this < y, 0 if *this and y are equal and a
    * positive number if *this > y.
    */
-  int cmp(const InfiniteString& y) const;
+  std::pair<short, size_t> cmp(const InfiniteString& y) const;
   int naiveCmp(const InfiniteString& y) const;
 
+  /** build d_fullSuffixesVec given prefix p and suffix s. the suffixes vector will be for 
+   * the first |p|+|s|+|p|-1 chars of the infinite string
+   */
+  void buildFullSuffixesVec(const String& p, const String& s);
+
+  /** build d_suffixSuffixesVec assuming s is the suffix */
+  void buildSuffixSuffixesVec(const String& s);
+
+  std::vector<std::size_t> findAux(const String& y, bool findAll, const std::size_t start = 0) const;
+  std::vector<std::size_t> findAux(const InfiniteString& y, bool findAll, const std::size_t start = 0) const;
+
   /** build the vector of suffixes of s*/
-  std::vector<std::pair<size_t, short>> buildSuffixesVec(String& s);
+  static std::vector<std::pair<size_t, short>> buildSuffixesVec(const String& s);
 
   /** find minimal n such that n % x = 0 and n % y = 0 */
   static size_t minSharedMul(size_t x, size_t y);
+
+  /** compare 2 strings and return the first unmatching index 
+   * or the last index in case they are equal
+   */
+  static std::pair<short, size_t> cmpStr(const String& x, const String& y);
 
   /** Rotate a string by a given index (the rotate_inx becomes the new beginning) */
   static String rotate(const String& s, size_t rotate_inx) {
     return s.suffix(s.size() - rotate_inx)
                    .concat(s.prefix(rotate_inx));
+
   }
 
   String d_prefix;
   String d_suffix;
-  std::vector<std::pair<size_t, short>> d_suffixesVec;
+  std::vector<std::pair<size_t, short>> d_fullSuffixesVec;
+  std::vector<std::pair<size_t, short>> d_suffixSuffixesVec;
 }; /* class InfiniteString */
 
 } // namespace cvc5::internal

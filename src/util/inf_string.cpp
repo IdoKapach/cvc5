@@ -1,4 +1,5 @@
 #include <functional>
+#include <numeric>
 
 #include "util/inf_string.h"
 
@@ -31,6 +32,24 @@ bool InfiniteString::strncmp(const InfiniteString& y, std::size_t n) const {
 bool InfiniteString::isRepeated() const {
   return (d_prefix.empty() || d_prefix.prefix(1) == d_suffix.prefix(1))
          && d_prefix.isRepeated() && d_suffix.isRepeated();
+}
+
+std::size_t InfiniteString::find(const String& y, const std::size_t start = 0) const {
+  std::vector<size_t> foundInx = findAux(y, false, start);
+  return foundInx.empty() ? std::string::npos : foundInx[0];
+}
+
+std::size_t InfiniteString::find(const InfiniteString& y, const std::size_t start = 0) const {
+  std::vector<size_t> foundInx = findAux(y, false, start);
+  return foundInx.empty() ? std::string::npos : foundInx[0];
+}
+
+std::vector<std::size_t> InfiniteString::findAll(const String& y, const std::size_t start = 0) const {
+  return findAux(y, true, start);
+}
+
+std::vector<std::size_t> InfiniteString::findAll(const InfiniteString& y, const std::size_t start = 0) const {
+  return findAux(y, true, start);
 }
 
 bool InfiniteString::hasPrefix(const String& y) const{
@@ -171,7 +190,7 @@ size_t InfiniteString::minSharedMul(size_t x, size_t y) {
   return n;
 }
 
-int InfiniteString::cmp(const InfiniteString& y) const {
+std::pair<short, size_t> InfiniteString::cmp(const InfiniteString& y) const {
   std::vector<std::reference_wrapper<const InfiniteString>> infStrs = {*this, y};
   size_t longInx = infStrs[0].get().d_prefix.size() >= infStrs[1].get().d_prefix.size() ? 0 : 1;
   const InfiniteString& longInfStr = infStrs[longInx].get();
@@ -184,35 +203,42 @@ int InfiniteString::cmp(const InfiniteString& y) const {
   size_t rotate_inx = (l_prefix.size() - s_prefix.size()) % shortInfStr.d_suffix.size();
   String s_suffix = rotate(shortInfStr.d_suffix, rotate_inx);
 
-  if (l_prefix > s_prefix) {
-    return isThisLonger;
+  std::pair<short, size_t> cmpRes = cmpStr(l_prefix, s_prefix);
+  if (cmpRes.first > 0) {
+    return std::pair{isThisLonger, cmpRes.second};
   }
-  if (l_prefix < s_prefix) {
-    return isThisLonger * -1;
+  if (cmpRes.first < 0) {
+    return std::pair{isThisLonger * -1, cmpRes.second};
   }
   String s_expSuffix = shortInfStr.substr(s_prefix.size(), max(l_suffix.size(), s_suffix.size()));
   size_t s_rem = (s_suffix.size() - (s_expSuffix.size() % s_suffix.size())) % s_suffix.size();
   s_expSuffix = s_expSuffix.concat(s_suffix.suffix(s_rem));
   String l_expSuffix = longInfStr.substr(l_prefix.size(), max(l_suffix.size(), s_suffix.size()));
 
-  if (l_expSuffix > s_expSuffix) {
-    return isThisLonger;
+  cmpRes = cmpStr(l_expSuffix, s_expSuffix);
+  size_t inxMismatch = cmpRes.second + s_prefix.size();
+  if (cmpRes.first > 0) {
+    return std::pair{isThisLonger, inxMismatch};
   }
-  if (l_expSuffix < s_expSuffix) {
-    return isThisLonger * -1;
+  if (cmpRes.first < 0) {
+    return std::pair{isThisLonger * -1, inxMismatch};
   }
 
   size_t indentation = s_expSuffix.size() % l_suffix.size();
   size_t mod_jumps = indentation;
+  inxMismatch += 1;
 
   while (indentation != 0) {
-    if (longInfStr.d_suffixesVec[indentation].second != 0) {
-      return longInfStr.d_suffixesVec[indentation].second * isThisLonger;
+    if (longInfStr.d_suffixSuffixesVec[indentation].second != 0) {
+      return std::pair
+                  {longInfStr.d_suffixSuffixesVec[indentation].second * isThisLonger, 
+                    inxMismatch + longInfStr.d_suffixSuffixesVec[indentation].first};
     }
     indentation = (indentation + mod_jumps) % l_suffix.size();
+    inxMismatch += s_expSuffix.size();
   }
 
-  return 0;
+  return std::pair{0, std::string::npos};
 }
 
 int InfiniteString::naiveCmp(const InfiniteString& y) const
@@ -258,7 +284,63 @@ int InfiniteString::naiveCmp(const InfiniteString& y) const
   return 0;
 }
 
-std::vector<std::pair<size_t, short>> InfiniteString::buildSuffixesVec(String& s) {
+std::vector<std::size_t> InfiniteString::findAux(const String& y, bool findAll, const std::size_t start = 0) const {
+  if (y.empty()) {
+    if (findAll) {
+      size_t end = start < d_prefix.size() ? d_prefix.size() + d_suffix.size() - 1
+                                           : d_suffix.size() + start - 1;
+      std::vector<size_t> retVec(end - start + 1);
+      std::iota(retVec.begin(), retVec.end(), start);
+      return retVec;
+    }
+    return std::vector<size_t>{start};
+  }
+  size_t prefixPart = start < d_prefix.size() ? d_prefix.size() - start : 0;
+  String relevantSub =
+      substr(start, prefixPart + d_suffix.size() + y.size() - 1);
+  size_t findInx = relevantSub.find(y, 0);
+  if (!findAll) {
+    return findInx == std::string::npos ? std::vector<size_t>{} : std::vector<size_t>{findInx};
+  }
+  std::vector<size_t> retVec;
+  while (findInx != std::string::npos) {
+    retVec.push_back(findInx);
+    findInx = relevantSub.find(y, findInx + 1);
+  }
+  return retVec;
+}
+
+std::vector<std::size_t> InfiniteString::findAux(const InfiniteString& y, bool findAll, const std::size_t start = 0) const {
+
+}
+
+void InfiniteString::buildSuffixSuffixesVec(const String& s) {
+  size_t n = s.size();
+  std::vector<std::pair<size_t, short>> tmpSuffixesVec = buildSuffixesVec(s);
+  d_suffixSuffixesVec.reserve(n);
+  d_suffixSuffixesVec[0] = tmpSuffixesVec[0];
+  for (size_t i = 1; i < n; i++) {
+    if (tmpSuffixesVec[i].second != 0) {
+      d_suffixSuffixesVec[i] = tmpSuffixesVec[i];
+      continue;
+    }
+    d_suffixSuffixesVec[i].first = tmpSuffixesVec[n - i].first + i + 1;
+    d_suffixSuffixesVec[i].second = -1 * tmpSuffixesVec[n - i].second;
+  }
+}
+
+void InfiniteString::buildFullSuffixesVec(const String& p, const String& s) {
+  size_t remSize = p.size() - 1;
+  String strSuf;
+  while (remSize >= s.size()) {
+    strSuf.concat(s);
+    remSize -= s.size();
+  }
+  strSuf.concat(s.prefix(remSize));
+  d_fullSuffixesVec = buildSuffixesVec(p.concat(s.concat(strSuf)));
+}
+
+std::vector<std::pair<size_t, short>> InfiniteString::buildSuffixesVec(const String& s) {
   if (s.empty()) {
     return {};
   }
@@ -275,35 +357,50 @@ std::vector<std::pair<size_t, short>> InfiniteString::buildSuffixesVec(String& s
                                  : (s_vec[0 + j] < s_vec[i + j]) - (s_vec[0 + j] > s_vec[i + j]);   
 
     // the order of these 2 lines doesn't matter to the inx 2 cmp, maybe to the general one.
-    // j (and the .first element) represents the num of equations.
-    suffixesVec[i] = {j, bigger};
+    // j (and the .first element) represents index of the last equation check. if bigger = 0,
+    // the last check was equal. otherwise, it wasn't.
     j = min(s.size() - i - 1, j);
+    suffixesVec[i] = {j, bigger};
 
     size_t k = 1;
-    if (i == 1) {
-      while (k <= j) {
+    while (k <= j) {
+      if (suffixesVec[k + 1].first > suffixesVec[i].first - k) {
         suffixesVec[i + k] = {suffixesVec[i].first - k, bigger};
-        k++;
       }
-    }
-    else {
-      while (k <= j) {
-        if (suffixesVec[k].first >= suffixesVec[i].first) {
-          suffixesVec[i + k] = {suffixesVec[i].first - k, bigger};
-        }
-        else if (suffixesVec[k].first < suffixesVec[i].first - 1) {
-          suffixesVec[i + k] = {suffixesVec[k].first, suffixesVec[k].second};
-        }
-        else {
-          i += k;
-          break;
-        }
-        k++;
+      else if (suffixesVec[k + 1].first < suffixesVec[i].first - k + (1 - bigger * bigger)) {
+        suffixesVec[i + k] = {suffixesVec[k + 1].first, suffixesVec[k + 1].second};
       }
+      else {
+        break;
+      }
+      k++;
     }
     j = (j > k) ? (j - k) : 0;
+    i += k;
   }
 
   return suffixesVec;
 }
+
+std::pair<short, size_t> InfiniteString::cmpStr(const String& x, const String& y)
+{
+  if (x.size() != y.size())
+  {
+    return x.size() < y.size() ? std::pair{-1, x.size()}
+                               : std::pair{1, y.size()};
+  }
+  const std::vector<unsigned int> x_vec = x.getVec();
+  const std::vector<unsigned int> y_vec = y.getVec();
+  for (unsigned int i = 0; i < x.size(); ++i)
+  {
+    if (x_vec[i] != y_vec[i])
+    {
+      unsigned cp = x_vec[i];
+      unsigned cpy = y_vec[i];
+      return cp < cpy ? std::pair{-1, i} : std::pair{1, i};
+    }
+  }
+  return std::pair{0, x.size() - 1};
+}
+
 } // namespace cvc5::internal
