@@ -233,15 +233,18 @@ class InfiniteString
   static size_t maxSize() { return 2 * String::maxSize(); }
 
  private:
-    /**
+  /**
+   * compare between this infinite string beginning from index i and y beginning from index j
+   * (assuming they are equal at the first j-1 y's positions).
    * Returns a negative number if *this < y, 0 if *this and y are equal and a
-   * positive number if *this > y.
+   * positive number if *this > y. The second component is the first unmatching y's index
+   * or std::string::npos if they are equal
    */
-  std::pair<short, size_t> cmp(const InfiniteString& y) const;
-  int naiveCmp(const InfiniteString& y) const;
+  std::pair<short, size_t> cmp(const InfiniteString& y, size_t i = 0, size_t j = 0) const;
+  std::pair<short, size_t> naiveCmp(const InfiniteString& y, size_t i = 0, size_t j = 0) const;
 
   /** build d_fullSuffixesVec given prefix p and suffix s. the suffixes vector will be for 
-   * the first |p|+|s|+|p|-1 chars of the infinite string
+   * the first |p|+|s|+|p|-1 + (the rest of s) chars of the infinite string.
    */
   void buildFullSuffixesVec(const String& p, const String& s);
 
