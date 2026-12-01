@@ -39,7 +39,7 @@ class InfiniteStringStream {
 
   
   /** Return the first n characters of the infinite string stream */
-  const String& getNChars(std::size_t n) {
+  const String getNChars(std::size_t n) {
     expand(n);
     return d_string.substr(0, n);
   }
@@ -112,18 +112,16 @@ class InfiniteString
   {
     Assert(!suffix.empty());
     buildSuffixSuffixesVec(suffix);
+    buildFullSuffixesVec(prefix, suffix);
   }
-  // explicit InfiniteString(const std::string& prefix, bool useEscSequencesP = false,
-  //    const std::string& suffix, bool useEscSequencesS = false)
-  //     : d_prefix(String(prefix, useEscSequencesP)), d_suffix(String(suffix, useEscSequencesS))
-  // {
-  // }
+  
   /** lambda constructor */
   explicit InfiniteString(const String& suffix)
 			: d_prefix(String()), d_suffix(suffix)
 	{
     Assert(!suffix.empty());
     buildSuffixSuffixesVec(suffix);
+    buildFullSuffixesVec(d_prefix, suffix);
 	}
   
   /** Return the prefix of this infinite string */
@@ -148,6 +146,10 @@ class InfiniteString
   bool strncmp(const String& y, std::size_t n) const;
   bool strncmp(const InfiniteString& y, std::size_t n) const;
 
+  /**
+   * Returns true if all characters of this infinite string are equal
+   * (e.g. "aaa..." or prefix "aa" with suffix "a"), false otherwise.
+   */
   bool isRepeated() const;
 
 
@@ -245,25 +247,44 @@ class InfiniteString
 
   /** build d_fullSuffixesVec given prefix p and suffix s. the suffixes vector will be for 
    * the first |p|+|s|+|p|-1 + (the rest of s) chars of the infinite string.
+   * it assign only the first |d_prefix| + |d_suffix| exists of this vector into d_fullSuffixesVec
    */
   void buildFullSuffixesVec(const String& p, const String& s);
 
   /** build d_suffixSuffixesVec assuming s is the suffix */
   void buildSuffixSuffixesVec(const String& s);
 
+  /** 
+   * find the first or all occurrences of y in this infinite string starting from start.
+   * If findAll is true, return all occurrences, otherwise return the first occurrence.
+   * If y is not found, return an empty vector.
+   * Note that if there's an occurence in the suffix it returns only the only one 
+   * for the according position because a suffix match represents infinite matches
+  */
   std::vector<std::size_t> findAux(const String& y, bool findAll, const std::size_t start = 0) const;
   std::vector<std::size_t> findAux(const InfiniteString& y, bool findAll, const std::size_t start = 0) const;
 
   /** build the vector of suffixes of s*/
   static std::vector<std::pair<size_t, short>> buildSuffixesVec(const String& s);
 
-  /** find minimal n such that n % x = 0 and n % y = 0 */
-  static size_t minSharedMul(size_t x, size_t y);
-
   /** compare 2 strings and return the first unmatching index 
    * or the last index in case they are equal
    */
   static std::pair<short, size_t> cmpStr(const String& x, const String& y);
+
+  /** 
+   * compare between the first len characters of x and y, starting from start_x and start_y respectively.
+   * Assuming the first skip characters of x and y are equal. 
+   * Returns a negative number if x < y, 0 if x and y are equal and a positive number if x > y. The second component is the first unmatching index
+   * or std::string::npos if they are equal.
+   */
+  static std::pair<short, size_t> cmpPartInfStr(
+      const InfiniteString& x,
+      const InfiniteString& y,
+      size_t len,
+      size_t start_x = 0,
+      size_t start_y = 0,
+      size_t skip = 0);
 
   /** Rotate a string by a given index (the rotate_inx becomes the new beginning) */
   static String rotate(const String& s, size_t rotate_inx) {
