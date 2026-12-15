@@ -112,7 +112,8 @@ class InfiniteString
   {
     Assert(!suffix.empty());
     buildSuffixSuffixesVec(suffix);
-    buildFullSuffixesVec(prefix, suffix);
+    rewriteIntString();
+    buildFullSuffixesVec(d_prefix, d_suffix);
   }
   
   /** lambda constructor */
@@ -121,8 +122,9 @@ class InfiniteString
 	{
     Assert(!suffix.empty());
     buildSuffixSuffixesVec(suffix);
-    buildFullSuffixesVec(d_prefix, suffix);
-	}
+    rewriteIntString();
+    buildFullSuffixesVec(d_prefix, d_suffix);
+  }
   
   /** Return the prefix of this infinite string */
   const String& getPrefix() const { return d_prefix; }
@@ -175,6 +177,8 @@ class InfiniteString
   InfiniteString update(std::size_t i, const String& t) const;
   /** Replace the first occurrence of s in this infinite string with t */
   InfiniteString replace(const String& s, const String& t) const;
+  /** Replace all occurrences of s in this infinite string with t */
+  InfiniteString replaceAll(const String& s, const String& t) const;
   /** Return the infinite substring of this infinite string starting at index i */
   InfiniteString substr(std::size_t i) const;
   /** Return the substring of this infinite string starting at index i with size at most j */
@@ -264,6 +268,14 @@ class InfiniteString
   std::vector<std::size_t> findAux(const String& y, bool findAll, const std::size_t start = 0) const;
   std::vector<std::size_t> findAux(const InfiniteString& y, bool findAll, const std::size_t start = 0) const;
 
+  /**
+   * Rewrite this infinite string to its canonical form: the suffix is the
+   * shortest repeating unit and the prefix is the shortest possible. Two
+   * infinite strings are equal iff their canonical forms are identical.
+   * Assumes d_suffixSuffixesVec is built for d_suffix, and keeps it updated.
+   */
+  void rewriteIntString();
+
   /** build the vector of suffixes of s*/
   static std::vector<std::pair<size_t, short>> buildSuffixesVec(const String& s);
 
@@ -292,6 +304,8 @@ class InfiniteString
                    .concat(s.prefix(rotate_inx));
 
   }
+
+  static String expandSuffix(const String& s, size_t newSize);
 
   String d_prefix;
   String d_suffix;

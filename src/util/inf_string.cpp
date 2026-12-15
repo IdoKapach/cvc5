@@ -1,5 +1,6 @@
 #include <functional>
 #include <numeric>
+#include <map>
 
 #include "util/inf_string.h"
 
@@ -81,6 +82,132 @@ InfiniteString InfiniteString::replace(const String& s, const String& t) const {
   size_t rotate_inx = (occ_i + s.size() - d_prefix.size()) % d_suffix.size();
   String new_suffix = rotate(d_suffix, rotate_inx);
   return InfiniteString(new_prefix, new_suffix);
+}
+
+InfiniteString InfiniteString::replaceAll(const String& s, const String& t) const {
+  if (s.empty()) {
+    return *this;
+  }
+  std::vector<size_t> occ_is = findAll(s);
+  if (occ_is.empty()) {
+    return *this;
+  }
+  const std::vector<unsigned int>& replacement = t.getVec();
+
+  std::vector<unsigned int> prefixVec = d_prefix.getVec();
+  std::vector<unsigned int> newPrefixVec;
+  size_t prev_rep = 0;
+  size_t i = 0;
+  while (i < occ_is.size() && occ_is[i] < d_prefix.size()) {
+    if (prev_rep > occ_is[i]) {
+      i++;
+      continue;
+    }
+    newPrefixVec.insert(
+        newPrefixVec.end(),
+        prefixVec.begin() + prev_rep,
+        prefixVec.begin() + occ_is[i]
+    );
+    newPrefixVec.insert(
+        newPrefixVec.end(),
+        replacement.begin(),
+        replacement.end()
+    );
+    prev_rep = occ_is[i] + s.size();
+    i++;
+  }
+  if (prev_rep < d_prefix.size()) {
+      newPrefixVec.insert(
+          newPrefixVec.end(),
+          prefixVec.begin() + prev_rep,
+          prefixVec.end()
+      );
+  }
+
+  std::vector<unsigned int> suffixVec = d_suffix.getVec();
+  std::vector<unsigned int> newSuffixVec;
+  prev_rep = prev_rep < d_prefix.size() ? 0 : (prev_rep - d_prefix.size()) % d_suffix.size();
+  if (i >= occ_is.size()) {
+    return InfiniteString(String(newPrefixVec), rotate(d_suffix, prev_rep));
+  }
+
+  occ_is.erase(occ_is.begin(), occ_is.begin() + i);
+
+  std::vector<size_t> adjacentInxMatch(d_suffix.size(), std::string::npos);
+  size_t j = 0;
+  std::map<size_t, size_t> visitGraph;
+  for (size_t idx = 0; idx < occ_is.size(); ++idx) {
+    occ_is[idx] -= d_prefix.size();
+    visitGraph[occ_is[idx]] = std::string::npos;
+    while (j <= occ_is[idx])
+    {
+      adjacentInxMatch[j] = idx;
+      j++;
+    }
+  }
+  while (j < d_suffix.size()) {
+    adjacentInxMatch[j] = 0;
+    j++;
+  }
+  
+  std::vector<unsigned int> afterPrefixVec;
+  size_t currentOccInx = adjacentInxMatch[prev_rep];
+  
+  
+  while (visitGraph[occ_is[currentOccInx]] == std::string::npos)
+  {
+    if (prev_rep > occ_is[occ_is.size() - 1]) {
+      afterPrefixVec.insert(
+          afterPrefixVec.end(),
+          suffixVec.begin() + prev_rep,
+          suffixVec.end()
+      );
+      prev_rep = 0;
+    }
+    afterPrefixVec.insert(
+      afterPrefixVec.end(),
+      suffixVec.begin() + prev_rep,
+      suffixVec.begin() + occ_is[currentOccInx]
+    );
+    visitGraph[occ_is[currentOccInx]] = afterPrefixVec.size();
+    afterPrefixVec.insert(
+        afterPrefixVec.end(),
+        replacement.begin(),
+        replacement.end()
+    );
+    prev_rep = (occ_is[currentOccInx] + s.size()) % d_suffix.size();
+    currentOccInx = adjacentInxMatch[prev_rep];
+  }
+  if (prev_rep > occ_is[occ_is.size() - 1]) {
+    afterPrefixVec.insert(
+        afterPrefixVec.end(),
+        suffixVec.begin() + prev_rep,
+        suffixVec.end()
+    );
+    prev_rep = 0;
+  }
+  afterPrefixVec.insert(
+      afterPrefixVec.end(),
+      suffixVec.begin() + prev_rep,
+      suffixVec.begin() + occ_is[currentOccInx]
+    );
+
+  newPrefixVec.insert(
+      newPrefixVec.end(),
+      afterPrefixVec.begin(),
+      afterPrefixVec.begin() + visitGraph[occ_is[currentOccInx]]);
+  newSuffixVec.insert(
+    newSuffixVec.end(),
+    afterPrefixVec.begin() + visitGraph[occ_is[currentOccInx]],
+    afterPrefixVec.end());
+
+  // The repeating part becomes empty only if t is empty and every character
+  // of the repeating part is removed, i.e. the result is a finite string.
+  AlwaysAssert(!newSuffixVec.empty())
+      << "replaceAll(" << s << ", " << t << ") on " << d_prefix
+      << " + (" << d_suffix << ")^w results in a finite string";
+
+  return InfiniteString(String(newPrefixVec), String(newSuffixVec));
 }
 
 InfiniteString InfiniteString::substr(std::size_t i) const {
@@ -383,6 +510,44 @@ std::vector<std::size_t> InfiniteString::findAux(const InfiniteString& y, bool f
   return retVec;
 }
 
+void InfiniteString::rewriteIntString() {
+  const size_t origSuffixSize = d_suffix.size();
+
+  // STAGE 1 - minimize the suffix to its shortest repeating unit.
+  // The smallest i > 0 such that rotating the suffix by i gives the same suffix
+  // is the length of this unit (and it always divides the suffix size).
+  size_t unitSize = 1;
+  while (unitSize < d_suffix.size()
+         && d_suffixSuffixesVec[unitSize].second != 0)
+  {
+    unitSize++;
+  }
+  d_suffix = d_suffix.prefix(unitSize);
+
+  // STAGE 2 - minimize the prefix.
+  // Count how many of the prefix's last characters match the suffix read
+  // cyclically from its end. These characters are part of the repetition, so
+  // they are removed from the prefix and the suffix is rotated accordingly,
+  // e.g. "b" + "ab"^w becomes "" + "ba"^w.
+  const std::vector<unsigned>& p = d_prefix.getVec();
+  const std::vector<unsigned>& s = d_suffix.getVec();
+  size_t k = 0;
+  while (k < p.size()
+         && p[p.size() - 1 - k] == s[s.size() - 1 - (k % s.size())])
+  {
+    k++;
+  }
+  const size_t rotate_inx = (unitSize - k % unitSize) % unitSize;
+  d_prefix = d_prefix.prefix(d_prefix.size() - k);
+  d_suffix = rotate(d_suffix, rotate_inx);
+
+  // STAGE 3 - update d_suffixSuffixesVec if the suffix was changed
+  if (unitSize != origSuffixSize || rotate_inx != 0)
+  {
+    buildSuffixSuffixesVec(d_suffix);
+  }
+}
+
 void InfiniteString::buildSuffixSuffixesVec(const String& s) {
   size_t n = s.size();
   std::vector<std::pair<size_t, short>> tmpSuffixesVec = buildSuffixesVec(s);
@@ -399,15 +564,8 @@ void InfiniteString::buildSuffixSuffixesVec(const String& s) {
 }
 
 void InfiniteString::buildFullSuffixesVec(const String& p, const String& s) {
-  size_t remSize = p.size() > 0 ? p.size() - 1 : 0;
-  String strSuf;
-  while (remSize >= s.size()) {
-    strSuf = strSuf.concat(s);
-    remSize -= s.size();
-  }
-  if (remSize || strSuf.empty()) {
-    strSuf = strSuf.concat(s);
-  }
+  size_t expSuffixSize = p.size() > 0 ? p.size() - 1 : 0;
+  String strSuf = expandSuffix(s, expSuffixSize);
   std::vector<std::pair<size_t, short>> tmpVec =
       buildSuffixesVec(p.concat(s.concat(strSuf)));
   d_fullSuffixesVec.assign(tmpVec.begin(),
@@ -528,6 +686,19 @@ std::pair<short, size_t> InfiniteString::cmpPartInfStr(const InfiniteString& x, 
     }
   }
   return std::pair{0, len - 1}; 
+}
+
+String InfiniteString::expandSuffix(const String& s, size_t newSize) {
+  size_t remSize = newSize;
+  String strSuf;
+  while (remSize >= s.size()) {
+    strSuf = strSuf.concat(s);
+    remSize -= s.size();
+  }
+  if (remSize || strSuf.empty()) {
+    strSuf = strSuf.concat(s);
+  }
+  return strSuf;
 }
 
 } // namespace cvc5::internal
