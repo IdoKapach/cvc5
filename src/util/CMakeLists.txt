@@ -46,6 +46,8 @@ libcvc5_add_sources(
   iand.h
   index.cpp
   index.h
+  inf_string.cpp
+  inf_string.h
   omt_result.cpp
   omt_result.h 
   ostream_util.cpp

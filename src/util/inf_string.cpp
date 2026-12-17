@@ -4,6 +4,8 @@
 
 #include "util/inf_string.h"
 
+#include "util/hash.h"
+
 using namespace std;
 
 namespace cvc5::internal {
@@ -699,6 +701,25 @@ String InfiniteString::expandSuffix(const String& s, size_t newSize) {
     strSuf = strSuf.concat(s);
   }
   return strSuf;
+}
+
+namespace infinite_strings {
+
+size_t InfiniteStringHashFunction::operator()(const InfiniteString& s) const
+{
+  // hash the prefix and the suffix separately and combine them, so that e.g.
+  // ("ab", "c") and ("a", "bc") are not hashed as the same sequence of chars
+  strings::StringHashFunction h;
+  uint64_t ret = fnv1a::fnv1a_64(h(s.getPrefix()));
+  ret = fnv1a::fnv1a_64(h(s.getSuffix()), ret);
+  return static_cast<size_t>(ret);
+}
+
+}  // namespace infinite_strings
+
+std::ostream& operator<<(std::ostream& os, const InfiniteString& s)
+{
+  return os << s.getPrefix() << " ++ (" << s.getSuffix() << ")^w";
 }
 
 } // namespace cvc5::internal

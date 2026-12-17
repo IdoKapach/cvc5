@@ -32,7 +32,7 @@ class InfiniteStringStream {
   public:
   // InfiniteStringStream() = default;
   explicit InfiniteStringStream(const String& prefix, const String& suffix)
-      : d_prefix(prefix), d_suffix(suffix), d_string(String())
+      : d_string(String()), d_prefix(prefix), d_suffix(suffix)
   {
     Assert(!suffix.empty());
   }
@@ -133,8 +133,16 @@ class InfiniteString
   /** Return the concat of new_prefix with this infinite string (new_prefix + this) */
   InfiniteString concat(const String& new_prefix) const;
 
-  bool operator==(const InfiniteString& y) const { return cmp(y).first == 0; }
-  bool operator!=(const InfiniteString& y) const { return cmp(y).first != 0; }
+  /**
+   * Equality is structural: the representation is canonical (see
+   * rewriteIntString), so two infinite strings are equal iff their prefixes
+   * and suffixes are identical.
+   */
+  bool operator==(const InfiniteString& y) const
+  {
+    return d_prefix == y.d_prefix && d_suffix == y.d_suffix;
+  }
+  bool operator!=(const InfiniteString& y) const { return !(*this == y); }
   bool operator<(const InfiniteString& y) const { return cmp(y).first < 0; }
   bool operator>(const InfiniteString& y) const { return cmp(y).first > 0; }
   bool operator<=(const InfiniteString& y) const { return cmp(y).first <= 0; }
@@ -312,6 +320,23 @@ class InfiniteString
   std::vector<std::pair<size_t, short>> d_fullSuffixesVec;
   std::vector<std::pair<size_t, short>> d_suffixSuffixesVec;
 }; /* class InfiniteString */
+
+namespace infinite_strings {
+
+/**
+ * Hash function for InfiniteString (the hasher of the CONST_INF_STRING kind).
+ * Since the representation is canonical, equal infinite strings have equal
+ * prefixes and suffixes, and therefore equal hashes.
+ */
+struct InfiniteStringHashFunction
+{
+  size_t operator()(const InfiniteString& s) const;
+}; /* struct InfiniteStringHashFunction */
+
+}  // namespace infinite_strings
+
+/** Print an infinite string as: "prefix" ++ ("suffix")^w */
+std::ostream& operator<<(std::ostream& os, const InfiniteString& s);
 
 } // namespace cvc5::internal
 

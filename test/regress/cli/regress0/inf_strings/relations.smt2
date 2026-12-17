@@ -12,7 +12,7 @@
 (assert (or
   (inf_str.contains x z)
   (inf_str.contains x y)
-  (inf_str.prefix x z)
+  (inf_str.prefix z x)
   (inf_str.lt x y)
   (inf_str.leq x y)))
 (check-sat)
